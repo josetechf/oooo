@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo de Conjunções Subordinadas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8; /* Light blue-gray background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .game-container {
+            background-color: #ffffff;
+            border-radius: 1.5rem; /* More rounded corners */
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            padding: 2rem;
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            animation: fadeIn 0.8s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .question-text {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #334155; /* Darker text for question */
+            margin-bottom: 1.5rem;
+        }
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1rem;
+        }
+        @media (min-width: 640px) {
+            .options-grid {
+                grid-template-columns: 1fr 1fr; /* Two columns on larger screens */
+            }
+        }
+        .option-button {
+            background-color: #e2e8f0; /* Light gray button */
+            color: #475569; /* Dark gray text */
+            padding: 1rem 1.5rem;
+            border-radius: 0.75rem; /* Rounded button corners */
+            font-size: 1.125rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            border: 2px solid transparent;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .option-button:hover:not(.correct):not(.incorrect) {
+            background-color: #cbd5e1; /* Slightly darker on hover */
+            transform: translateY(-2px);
+            box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+        }
+        .option-button.correct {
+            background-color: #10b981; /* Green for correct */
+            color: white;
+            border-color: #059669;
+            box-shadow: 0 4px 6px rgba(16, 185, 129, 0.4);
+        }
+        .option-button.incorrect {
+            background-color: #ef4444; /* Red for incorrect */
+            color: white;
+            border-color: #dc2626;
+            box-shadow: 0 4px 6px rgba(239, 68, 68, 0.4);
+        }
+        .next-button, .start-button {
+            background-color: #3b82f6; /* Blue for next/start */
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.75rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.2s ease-in-out, transform 0.2s ease-in-out;
+            box-shadow: 0 6px 10px rgba(59, 130, 246, 0.3);
+            border: none;
+            width: fit-content;
+            margin: 0 auto;
+        }
+        .next-button:hover, .start-button:hover {
+            background-color: #2563eb; /* Darker blue on hover */
+            transform: translateY(-2px);
+            box-shadow: 0 8px 12px rgba(59, 130, 246, 0.4);
+        }
+        .score-display {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #475569;
+            margin-top: 1rem;
+        }
+        .feedback-message {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-top: 1rem;
+        }
+        .feedback-message.correct-feedback {
+            color: #10b981;
+        }
+        .feedback-message.incorrect-feedback {
+            color: #ef4444;
+        }
+        .loading-spinner {
+            border: 8px solid #f3f3f3; /* Light grey */
+            border-top: 8px solid #3b82f6; /* Blue */
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            animation: spin 1s linear infinite;
+            margin: 2rem auto;
+            display: none; /* Hidden by default */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="text-3xl font-bold text-gray-800 mb-4">Conjunções Subordinadas</h1>
+        <div id="loadingMessage" class="loading-spinner"></div>
+        <div id="gameContent" class="hidden">
+            <div class="question-text" id="questionText"></div>
+            <div class="options-grid" id="optionsGrid"></div>
+            <div class="feedback-message" id="feedbackMessage"></div>
+            <button id="nextButton" class="next-button mt-6 disabled" disabled>Próxima Pergunta</button>
+            <div class="score-display">Pontuação: <span id="score">0</span></div>
+        </div>
+        <button id="startButton" class="start-button">Iniciar Jogo</button>
+    </div>
+
+    <script type="module">
+        // Importa os módulos necessários do Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Variáveis globais fornecidas pelo ambiente
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let app;
+        let db;
+        let auth;
+        let userId;
+
+        let questions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let gameStarted = false;
+        let isAnswered = false;
+
+        const questionTextElement = document.getElementById('questionText');
+        const optionsGridElement = document.getElementById('optionsGrid');
+        const scoreElement = document.getElementById('score');
+        const nextButton = document.getElementById('nextButton');
+        const startButton = document.getElementById('startButton');
+        const loadingMessage = document.getElementById('loadingMessage');
+        const gameContent = document.getElementById('gameContent');
+        const feedbackMessage = document.getElementById('feedbackMessage');
+
+        // Função para inicializar o Firebase e autenticar
+        async function initializeFirebase() {
+            try {
+                if (Object.keys(firebaseConfig).length > 0) {
+                    app = initializeApp(firebaseConfig);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    userId = auth.currentUser?.uid || crypto.randomUUID();
+                    console.log("Firebase inicializado e autenticado. User ID:", userId);
+                } else {
+                    console.warn("Firebase config não fornecida. As funcionalidades de persistência de dados não estarão disponíveis.");
+                }
+            } catch (error) {
+                console.error("Erro ao inicializar Firebase ou autenticar:", error);
+            }
+        }
+
+        // Função para simular a chamada da API do Gemini para gerar perguntas
+        async function fetchQuestionsFromGemini() {
+            loadingMessage.style.display = 'block'; // Mostra o spinner
+            startButton.classList.add('disabled');
+            startButton.disabled = true;
+
+            const prompt = "Gere 10 perguntas de múltipla escolha sobre **conjunções subordinadas** em português. Cada pergunta deve ter uma frase com um espaço em branco para a conjunção e quatro opções de resposta, todas sendo conjunções subordinadas (uma correta e três incorretas, mas plausíveis). Inclua uma variedade de tipos de conjunções subordinadas (causais, concessivas, condicionais, temporais, finais, conformativas, proporcionais, consecutivas, comparativas, integrantes). O formato de saída deve ser um JSON array, onde cada objeto tem 'sentence', 'correctAnswer', e 'options'.";
+
+            let chatHistory = [];
+            chatHistory.push({ role: "user", parts: [{ text: prompt }] });
+            const payload = {
+                contents: chatHistory,
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                "sentence": { "type": "STRING" },
+                                "correctAnswer": { "type": "STRING" },
+                                "options": {
+                                    "type": "ARRAY",
+                                    "items": { "type": "STRING" }
+                                }
+                            },
+                            "required": ["sentence", "correctAnswer", "options"]
+                        }
+                    }
+                }
+            };
+            const apiKey = ""; // Deixe como está, a chave será fornecida em tempo de execução
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            let retries = 0;
+            const maxRetries = 5;
+            let delay = 1000; // 1 second
+
+            while (retries < maxRetries) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429) { // Too Many Requests
+                            console.warn(`Retry attempt ${retries + 1}: Rate limit hit. Retrying in ${delay / 1000}s...`);
+                            await new Promise(res => setTimeout(res, delay));
+                            delay *= 2; // Exponential backoff
+                            retries++;
+                            continue;
+                        } else {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+                    }
+
+                    const result = await response.json();
+                    if (result.candidates && result.candidates.length > 0 &&
+                        result.candidates[0].content && result.candidates[0].content.parts &&
+                        result.candidates[0].content.parts.length > 0) {
+                        const jsonString = result.candidates[0].content.parts[0].text;
+                        const parsedQuestions = JSON.parse(jsonString);
+                        questions = parsedQuestions.filter(q =>
+                            q.sentence && typeof q.sentence === 'string' &&
+                            q.correctAnswer && typeof q.correctAnswer === 'string' &&
+                            Array.isArray(q.options) && q.options.every(opt => typeof opt === 'string')
+                        );
+                        console.log("Perguntas geradas:", questions);
+                        if (questions.length === 0) {
+                            throw new Error("Nenhuma pergunta válida foi gerada pela API.");
+                        }
+                        return; // Exit loop on success
+                    } else {
+                        throw new Error("Estrutura de resposta da API inesperada ou conteúdo ausente.");
+                    }
+                } catch (error) {
+                    console.error("Erro ao gerar perguntas com a API do Gemini:", error);
+                    retries++;
+                    if (retries >= maxRetries) {
+                        console.error("Máximo de tentativas atingido. Falha ao carregar perguntas.");
+                        // Fallback to a static set of questions if API fails completely
+                        questions = [
+                            {
+                                sentence: "Ele não veio à festa, ___ estava doente.",
+                                correctAnswer: "porque",
+                                options: ["porque", "embora", "se", "quando"]
+                            },
+                            {
+                                sentence: "Ela estuda bastante ___ tire boas notas.",
+                                correctAnswer: "para que",
+                                options: ["para que", "mesmo que", "desde que", "conforme"]
+                            },
+                            {
+                                sentence: "___ chover, não iremos ao parque.",
+                                correctAnswer: "Caso",
+                                options: ["Caso", "Como", "Ainda que", "Enquanto"]
+                            },
+                            {
+                                sentence: "Ele é tão inteligente ___ consegue resolver qualquer problema.",
+                                correctAnswer: "que",
+                                options: ["que", "assim que", "visto que", "já que"]
+                            },
+                            {
+                                sentence: "___ ela seja pequena, é muito forte.",
+                                correctAnswer: "Embora",
+                                options: ["Embora", "Segundo", "Desde que", "Quando"]
+                            }
+                        ];
+                        alert("Não foi possível carregar as perguntas da API. Carregando perguntas padrão.");
+                    }
+                    await new Promise(res => setTimeout(res, delay)); // Wait before retrying
+                    delay *= 2; // Exponential backoff
+                }
+            }
+        }
+
+
+        function loadQuestion() {
+            if (currentQuestionIndex >= questions.length) {
+                endGame();
+                return;
+            }
+
+            isAnswered = false;
+            feedbackMessage.textContent = '';
+            feedbackMessage.classList.remove('correct-feedback', 'incorrect-feedback');
+            nextButton.classList.add('disabled');
+            nextButton.disabled = true;
+
+            const question = questions[currentQuestionIndex];
+            questionTextElement.textContent = question.sentence;
+            optionsGridElement.innerHTML = '';
+
+            // Shuffle options to ensure correct answer is not always in the same position
+            const shuffledOptions = [...question.options].sort(() => Math.random() - 0.5);
+
+            shuffledOptions.forEach(option => {
+                const button = document.createElement('button');
+                button.textContent = option;
+                button.classList.add('option-button');
+                button.onclick = () => checkAnswer(button, option, question.correctAnswer);
+                optionsGridElement.appendChild(button);
+            });
+        }
+
+        function checkAnswer(selectedButton, selectedOption, correctAnswer) {
+            if (isAnswered) return; // Prevent multiple answers per question
+            isAnswered = true;
+
+            // Disable all option buttons after an answer is selected
+            Array.from(optionsGridElement.children).forEach(button => {
+                button.disabled = true;
+            });
+
+            if (selectedOption === correctAnswer) {
+                selectedButton.classList.add('correct');
+                score++;
+                feedbackMessage.textContent = 'Correto! 🎉';
+                feedbackMessage.classList.add('correct-feedback');
+            } else {
+                selectedButton.classList.add('incorrect');
+                feedbackMessage.textContent = `Incorreto. A resposta correta era "${correctAnswer}". 😔`;
+                feedbackMessage.classList.add('incorrect-feedback');
+                // Highlight the correct answer
+                Array.from(optionsGridElement.children).forEach(button => {
+                    if (button.textContent === correctAnswer) {
+                        button.classList.add('correct');
+                    }
+                });
+            }
+            scoreElement.textContent = score;
+            nextButton.classList.remove('disabled');
+            nextButton.disabled = false;
+        }
+
+        function nextQuestion() {
+            currentQuestionIndex++;
+            loadQuestion();
+        }
+
+        function startGame() {
+            gameStarted = true;
+            startButton.style.display = 'none'; // Esconde o botão Iniciar
+            gameContent.classList.remove('hidden'); // Mostra o conteúdo do jogo
+            loadingMessage.style.display = 'none'; // Esconde o spinner se ainda estiver visível
+            currentQuestionIndex = 0;
+            score = 0;
+            scoreElement.textContent = score;
+            loadQuestion();
+        }
+
+        function endGame() {
+            questionTextElement.textContent = `Fim do jogo! Sua pontuação final é ${score} de ${questions.length}.`;
+            optionsGridElement.innerHTML = '';
+            feedbackMessage.textContent = 'Parabéns por completar o quiz!';
+            nextButton.textContent = 'Jogar Novamente';
+            nextButton.classList.remove('disabled');
+            nextButton.disabled = false;
+            nextButton.onclick = resetGame; // Mudar a ação para resetar o jogo
+        }
+
+        function resetGame() {
+            currentQuestionIndex = 0;
+            score = 0;
+            scoreElement.textContent = score;
+            nextButton.textContent = 'Próxima Pergunta';
+            nextButton.onclick = nextQuestion; // Voltar a ação para próxima pergunta
+            loadQuestion();
+        }
+
+        // Event Listeners
+        nextButton.addEventListener('click', nextQuestion);
+        startButton.addEventListener('click', startGame);
+
+        // Inicializa o Firebase e carrega as perguntas ao carregar a página
+        window.onload = async () => {
+            await initializeFirebase();
+            await fetchQuestionsFromGemini();
+            loadingMessage.style.display = 'none'; // Esconde o spinner após carregar
+            startButton.classList.remove('disabled'); // Habilita o botão iniciar
+            startButton.disabled = false;
+        };
+    </script>
+</body>
+</html>
